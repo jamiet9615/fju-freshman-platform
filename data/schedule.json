@@ -1,19 +1,7 @@
 {
-  "updatedAt": "2026-12-04T13:05:11.050842Z",
+  "updatedAt": "2026-12-05T06:12:55.935571Z",
   "updatedBy": "ai-agent",
   "gantt": [
-    {
-      "id": "course-selection",
-      "label": "全人選課時間",
-      "start": "2026-08-27",
-      "end": "2026-09-01"
-    },
-    {
-      "id": "primary-selection",
-      "label": "初選選課時間",
-      "start": "2026-09-03",
-      "end": "2026-09-08"
-    },
     {
       "id": "tuition-fee-download-115-2",
       "label": "115-2學雜費繳費單下載",
