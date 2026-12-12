@@ -2,18 +2,19 @@
 
 import { useEffect, useState } from 'react'
 import useSWR from 'swr'
-import { ShieldUser, GraduationCap, LogOut } from 'lucide-react'
-import type { ScheduleData, GanttTask, TodoItem } from '@/lib/types'
+import { GraduationCap, Pencil, Check } from 'lucide-react'
+import type { ScheduleData } from '@/lib/types'
 import { LINK_CARDS, type LinkCard } from '@/lib/links'
 import { AccordionLinks } from './accordion-links'
 import { GanttSchedule } from './gantt-schedule'
 import { TodoList } from './todo-list'
-import { AdminModal } from './admin-modal'
 
-const fetcher = (url: string) => fetch(url).then((r) => r.json())
+const fetcher = async (url: string) => {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error('無法取得最新時程資料')
+  return response.json() as Promise<ScheduleData>
+}
 
-const LS_GANTT = 'fju-gantt-items'
-const LS_TODOS = 'fju-todo-items'
 const LS_CARDS = 'fju-link-cards'
 
 function newId() {
@@ -22,94 +23,40 @@ function newId() {
 }
 
 export function FreshmanApp({ initialSchedule }: { initialSchedule: ScheduleData }) {
- const { data: schedule, mutate } = useSWR<ScheduleData>('/api/schedule', fetcher, {
-  fallbackData: initialSchedule,
-  revalidateOnFocus: false,
-  revalidateOnReconnect: false,
-  revalidateIfStale: false, // 避免頁面載入後自動在背景重新請求 API 覆蓋當前輸入
+  const { data: schedule } = useSWR<ScheduleData>('/api/schedule', fetcher, {
+    fallbackData: initialSchedule,
+    refreshInterval: 60 * 60 * 1000,
   })
-  const [adminOpen, setAdminOpen] = useState(false)
-  const [isAdmin, setIsAdmin] = useState(false)
+  const [isEditing, setIsEditing] = useState(false)
 
   const current = schedule ?? initialSchedule
   const lastUpdated = new Date(current.updatedAt)
 
-  // Editable state persisted to localStorage. Seeded from server/static data.
-  const [gantt, setGantt] = useState<GanttTask[]>(current.gantt)
-  const [todos, setTodos] = useState<TodoItem[]>(current.todos)
   const [cards, setCards] = useState<LinkCard[]>(LINK_CARDS)
   const [hydrated, setHydrated] = useState(false)
 
-  // Load saved edits once on mount (per-browser persistence).
   useEffect(() => {
-  try {
-    const g = localStorage.getItem(LS_GANTT)
-    if (g) setGantt(JSON.parse(g))
-    const t = localStorage.getItem(LS_TODOS)
-    if (t) setTodos(JSON.parse(t))
-
-    const c = localStorage.getItem(LS_CARDS)
-    if (c) {
-      let parsed = JSON.parse(c)
-      // 檢查第一張卡片，如果沒有「前往輔大官網」，自動補上最新按鈕
-      parsed = parsed.map((card: LinkCard) => {
-        if (card.id === 'freshman') {
-          return {
-            ...card,
-            buttons: LINK_CARDS[0].buttons, // 自動同步最新按鈕設定
-          }
-        }
-        return card
-      })
-      setCards(parsed)
-      localStorage.setItem(LS_CARDS, JSON.stringify(parsed))
+    try {
+      const savedCards = localStorage.getItem(LS_CARDS)
+      if (savedCards) {
+        const parsed: unknown = JSON.parse(savedCards)
+        if (Array.isArray(parsed)) setCards(parsed as LinkCard[])
+      }
+    } catch {
+      // Ignore invalid or unavailable browser storage and use the default cards.
     }
-  } catch {/* ignore */}
     setHydrated(true)
   }, [])
 
   useEffect(() => {
     if (!hydrated) return
     try {
-      localStorage.setItem(LS_GANTT, JSON.stringify(gantt))
-    } catch {
-      /* ignore */
-    }
-  }, [gantt, hydrated])
-
-  useEffect(() => {
-    if (!hydrated) return
-    try {
-      localStorage.setItem(LS_TODOS, JSON.stringify(todos))
-    } catch {
-      /* ignore */
-    }
-  }, [todos, hydrated])
-
-  // 2. 【修復】新增 Cards 的持久化存檔邏輯
-  useEffect(() => {
-    if (!hydrated) return
-    try {
       localStorage.setItem(LS_CARDS, JSON.stringify(cards))
     } catch {
-      /* ignore */
+      // Browser storage can be unavailable or full.
     }
   }, [cards, hydrated])
 
-  // （已移除原本會被強行 removeItem(LS_CARDS) 的 useEffect）
-
-  // Gantt handlers
-  const addGantt = (label: string, start: string, end: string) =>
-    setGantt((prev) => [...prev, { id: newId(), label, start, end }])
-  const deleteGantt = (id: string) => setGantt((prev) => prev.filter((g) => g.id !== id))
-  const updateGantt = (id: string, updatedTask: Partial<GanttTask>) =>
-    setGantt((prev) => prev.map((g) => (g.id === id ? { ...g, ...updatedTask } : g)))
-
-  // Todo handlers
-  const addTodo = (text: string) => setTodos((prev) => [...prev, { id: newId(), text }])
-  const deleteTodo = (id: string) => setTodos((prev) => prev.filter((t) => t.id !== id))
-
-  // Card handlers
   const updateCard = (id: string, patch: Partial<Pick<LinkCard, 'title' | 'tag' | 'description' | 'buttons'>>) =>
     setCards((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)))
   const addCard = () =>
@@ -138,35 +85,19 @@ export function FreshmanApp({ initialSchedule }: { initialSchedule: ScheduleData
               輔大新生全攻略捷徑
             </h1>
             <p className="text-sm text-muted-foreground">
-              {isAdmin ? '管理員模式：可即時新增、編輯與刪除內容' : '點擊下方卡片查看詳細介紹與重要連結'}
+              {isEditing ? '編輯模式：自訂卡片與連結只儲存在這個瀏覽器' : '點擊下方卡片查看詳細介紹與重要連結'}
             </p>
           </div>
         </div>
-        {isAdmin ? (
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-primary/10 px-3 py-2 text-sm font-bold text-primary">
-              <ShieldUser className="size-4" aria-hidden />
-              管理員模式
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsAdmin(false)}
-              className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-bold text-muted-foreground shadow-sm transition-colors hover:bg-muted"
-            >
-              <LogOut className="size-4" aria-hidden />
-              登出
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setAdminOpen(true)}
-            className="inline-flex items-center gap-2 self-start rounded-lg border border-primary/30 bg-card px-4 py-2 text-sm font-bold text-primary shadow-sm transition-colors hover:bg-primary hover:text-primary-foreground sm:self-auto"
-          >
-            <ShieldUser className="size-4" aria-hidden />
-            管理員登入
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setIsEditing((editing) => !editing)}
+          aria-pressed={isEditing}
+          className="inline-flex items-center gap-2 self-start rounded-lg border border-primary/30 bg-card px-4 py-2 text-sm font-bold text-primary shadow-sm transition-colors hover:bg-primary hover:text-primary-foreground sm:self-auto"
+        >
+          {isEditing ? <Check className="size-4" aria-hidden /> : <Pencil className="size-4" aria-hidden />}
+          {isEditing ? '完成編輯' : '編輯自訂連結'}
+        </button>
       </header>
 
       {/* Layout */}
@@ -174,15 +105,15 @@ export function FreshmanApp({ initialSchedule }: { initialSchedule: ScheduleData
         <div>
           <AccordionLinks
             cards={cards}
-            isAdmin={isAdmin}
+            isEditing={isEditing}
             onUpdateCard={updateCard}
             onAddCard={addCard}
             onDeleteCard={deleteCard}
           />
         </div>
         <aside className="flex flex-col gap-5 lg:sticky lg:top-6 lg:h-fit">
-          <GanttSchedule tasks={gantt} isAdmin={isAdmin} onAdd={addGantt} onDelete={deleteGantt} onUpdate={updateGantt}/>
-          <TodoList todos={todos} isAdmin={isAdmin} onAdd={addTodo} onDelete={deleteTodo} />
+          <GanttSchedule tasks={current.gantt} isAdmin={false} />
+          <TodoList todos={current.todos} />
           <p className="px-1 font-mono text-[0.7rem] text-muted-foreground" suppressHydrationWarning>
             資料更新：{lastUpdated.toLocaleDateString('zh-TW')}
             {current.updatedBy === 'ai-agent'
@@ -193,17 +124,6 @@ export function FreshmanApp({ initialSchedule }: { initialSchedule: ScheduleData
           </p>
         </aside>
       </div>
-
-      <AdminModal
-        open={adminOpen}
-        onClose={() => setAdminOpen(false)}
-        schedule={current}
-        onAuthed={() => setIsAdmin(true)}
-        onUpdated={(data) => {
-          mutate(data, { revalidate: false })
-          setGantt(data.gantt)
-        }}
-      />
     </main>
   )
 }

@@ -198,13 +198,19 @@ export function GanttSchedule({
 }: {
   tasks?: GanttTask[]
   isAdmin: boolean
-  onAdd?: (task: Omit<GanttTask, 'id'>) => void
+  onAdd?: (label: string, start: string, end: string) => void
   onDelete?: (id: string) => void
   onUpdate?: (id: string, updatedTask: Partial<GanttTask>) => void
 }) {
   const [newLabel, setNewLabel] = useState('')
   const [newStart, setNewStart] = useState('')
   const [newEnd, setNewEnd] = useState('')
+  const [now, setNow] = useState(() => new Date())
+
+  useEffect(() => {
+    const intervalId = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(intervalId)
+  }, [])
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault()
@@ -271,7 +277,6 @@ export function GanttSchedule({
 
       {/* 自動排序與渲染列表 */}
       {(() => {
-        const now = new Date()
         const safeTasks = Array.isArray(tasks) ? tasks : []
         const sortedTasks = [...safeTasks].sort((a, b) => {
           const aStart = new Date(a.start)
