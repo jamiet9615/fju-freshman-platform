@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChevronDown, ExternalLink, Trash2, Save, Plus } from 'lucide-react'
 import type { LinkCard } from '@/lib/links'
 
@@ -8,14 +8,14 @@ function Card({
   card,
   open,
   onToggle,
-  isAdmin,
+  isEditing,
   onUpdateCard,
   onDeleteCard,
 }: {
   card: LinkCard
   open: boolean
   onToggle: () => void
-  isAdmin: boolean
+  isEditing: boolean
   onUpdateCard: (id: string, patch: Partial<Pick<LinkCard, 'title' | 'tag' | 'description' | 'buttons'>>) => void
   onDeleteCard: (id: string) => void
 }) {
@@ -25,14 +25,21 @@ function Card({
   const [draftButtons, setDraftButtons] = useState(card.buttons || [])
   const [saved, setSaved] = useState(false)
 
+  useEffect(() => {
+    setDraftTitle(card.title)
+    setDraftTag(card.tag)
+    setDraftDescription(card.description)
+    setDraftButtons(card.buttons || [])
+  }, [card])
+
   const handleSave = () => {
     onUpdateCard(card.id, { title: draftTitle, tag: draftTag, description: draftDescription, buttons: draftButtons })
     setSaved(true)
     setTimeout(() => setSaved(false), 1500)
   }
 
-  // Admin edit mode: title + description become editable fields.
-  if (isAdmin) {
+  // Edit mode lets users personalize cards and links in this browser.
+  if (isEditing) {
     return (
       <div className="overflow-hidden rounded-xl border border-primary/30 bg-card shadow-sm">
         <div className="flex flex-col gap-3 p-5">
@@ -78,54 +85,51 @@ function Card({
               value={draftTag}
               onChange={(e) => setDraftTag(e.target.value)}
               className="rounded-md border border-input bg-background px-3 py-2 text-sm font-bold text-primary outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
-              />
+          />
           </label>
 
-<div className="flex flex-col gap-2">
-      <span className="text-xs font-bold text-muted-foreground">卡片連結 (按鈕與網址)</span>
-      
-      {draftButtons.map((btn, index) => (
-        <div key={index} className="flex items-center gap-2">
-          <input
-            type="text"
-            placeholder="按鈕名稱"
-            value={btn.label}
-            onChange={(e) => {
-              const newBtns = [...draftButtons]
-              newBtns[index].label = e.target.value
-              setDraftButtons(newBtns)
-            }}
-            className="w-1/3 rounded-md border border-input bg-background px-3 py-1.5 text-xs font-bold text-foreground"
-          />
-          <input
-            type="text"
-            placeholder="https://..."
-            value={btn.url}
-            onChange={(e) => {
-              const newBtns = [...draftButtons]
-              newBtns[index].url = e.target.value
-              setDraftButtons(newBtns)
-            }}
-            className="flex-1 rounded-md border border-input bg-background px-3 py-1.5 text-xs text-foreground"
-          />
-          <button
-            type="button"
-            onClick={() => setDraftButtons(draftButtons.filter((_, i) => i !== index))}
-            className="text-xs text-red-500 hover:underline"
-          >
-            刪除
-          </button>
-        </div>
-      ))}
+          <div className="flex flex-col gap-2">
+            <span className="text-xs font-bold text-muted-foreground">卡片連結 (按鈕與網址)</span>
+            {draftButtons.map((btn, index) => (
+              <div key={index} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  placeholder="按鈕名稱"
+                  value={btn.label}
+                  onChange={(e) => {
+                    const label = e.target.value
+                    setDraftButtons((prev) => prev.map((button, i) => (i === index ? { ...button, label } : button)))
+                  }}
+                  className="w-1/3 rounded-md border border-input bg-background px-3 py-1.5 text-xs font-bold text-foreground"
+                />
+                <input
+                  type="text"
+                  placeholder="https://..."
+                  value={btn.url}
+                  onChange={(e) => {
+                    const url = e.target.value
+                    setDraftButtons((prev) => prev.map((button, i) => (i === index ? { ...button, url } : button)))
+                  }}
+                  className="flex-1 rounded-md border border-input bg-background px-3 py-1.5 text-xs text-foreground"
+                />
+                <button
+                  type="button"
+                  onClick={() => setDraftButtons((prev) => prev.filter((_, i) => i !== index))}
+                  className="text-xs text-red-500 hover:underline"
+                >
+                  刪除
+                </button>
+              </div>
+            ))}
 
-      <button
-        type="button"
-        onClick={() => setDraftButtons([...draftButtons, { label: '新按鈕', url: '' }])}
-        className="self-start text-xs font-bold text-primary hover:underline mt-1"
-      >
-        + 新增一個連結按鈕
-      </button>
-    </div>
+            <button
+              type="button"
+              onClick={() => setDraftButtons((prev) => [...prev, { label: '新按鈕', url: '' }])}
+              className="self-start text-xs font-bold text-primary hover:underline mt-1"
+            >
+              + 新增一個連結按鈕
+            </button>
+          </div>
 
           <button
             type="button"
@@ -170,9 +174,9 @@ function Card({
           <div className="border-t border-border px-5 pb-5 pt-4">
             <p className="leading-relaxed text-foreground/80">{card.description}</p>
             <div className="mt-4 flex flex-wrap gap-2">
-              {card.buttons.map((btn) => (
+              {card.buttons.map((btn, index) => (
                 <a
-                  key={btn.url}
+                  key={`${btn.url}-${index}`}
                   href={btn.url}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -192,13 +196,13 @@ function Card({
 
 export function AccordionLinks({
   cards,
-  isAdmin = false,
+  isEditing = false,
   onUpdateCard,
   onAddCard,
   onDeleteCard,
 }: {
   cards: LinkCard[]
-  isAdmin?: boolean
+  isEditing?: boolean
   onUpdateCard?: (id: string, patch: Partial<Pick<LinkCard, 'title' | 'tag' | 'description' | 'buttons'>>) => void
   onAddCard?: () => void
   onDeleteCard?: (id: string) => void
@@ -213,13 +217,13 @@ export function AccordionLinks({
           card={card}
           open={openId === card.id}
           onToggle={() => setOpenId((prev) => (prev === card.id ? null : card.id))}
-          isAdmin={isAdmin}
+          isEditing={isEditing}
           onUpdateCard={onUpdateCard ?? (() => {})}
           onDeleteCard={onDeleteCard ?? (() => {})}
         />
       ))}
 
-      {isAdmin && onAddCard && (
+      {isEditing && onAddCard && (
         <button
           type="button"
           onClick={onAddCard}
